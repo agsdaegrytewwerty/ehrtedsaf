@@ -12,11 +12,12 @@ import urllib.request
 
 from gguf import GGUFReader
 
-MODEL_SIZE = 42520395936
-URL = ("https://huggingface.co/bartowski/DeepSeek-R1-Distill-Llama-70B-GGUF/resolve/"
-       "1842c5f7280f933ead58adf8afd078672c9f6cd0/DeepSeek-R1-Distill-Llama-70B-Q4_K_M.gguf")
+MODEL_SIZE = 47447306496
+URL = ("https://huggingface.co/lapadatbogdan/GLM-5.3-Flash-Coder-RCO-152E-GGUF/resolve/"
+       "22b67db7dc99aa82e45e32042f933181067bb6cf/GLM-5.3-Flash-Coder-RCO-152E-IQ2_XXS.gguf")
 HEADER_SIZE = 16 * 1024 * 1024
 CACHE_MIN = 10 * 1024 * 1024
+LAYER_CUTS = [0, 7, 11, 15, 19, 23, 28, 32, 37, 41, 46]
 
 
 def fetch_range(start, size, destination):
@@ -48,10 +49,13 @@ def main():
         index.flush()
         os.ftruncate(index.fileno(), MODEL_SIZE)  # sparse: GGUFReader reads header and tensor descriptors
         reader = GGUFReader(index.name)
-        # llama.cpp assigns 80 transformer blocks plus the output layer over
-        # 10 equal devices using upper_bound(il / 81, cumulative fractions).
-        start = min(80, ((args.shard - 1) * 81 + 9) // 10)
-        end = min(80, (args.shard * 81 + 9) // 10)
+        block_count = reader.fields.get("glm5-next.block_count")
+        if block_count is None or int(block_count.parts[-1][0]) != 45:
+            raise RuntimeError("Unexpected model architecture or block count")
+        # llama.cpp assigns 45 transformer blocks plus output to devices.
+        # These cuts match --tensor-split 6.5,4,4,4,4,5,4,5,4,5.5.
+        start = LAYER_CUTS[args.shard - 1]
+        end = min(45, LAYER_CUTS[args.shard])
         tensors = []
         for tensor in reader.tensors:
             match = re.match(r"blk\.(\d+)\.", tensor.name)

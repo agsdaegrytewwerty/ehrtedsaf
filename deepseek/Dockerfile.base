@@ -7,7 +7,7 @@ FROM nvidia/cuda:12.4.1-runtime-ubuntu22.04
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3 python3-pip ca-certificates libgomp1 && rm -rf /var/lib/apt/lists/* && pip3 install --no-cache-dir 'websockets==12.0'
 COPY --from=build /src/llama/build/bin/ /opt/llama/bin/
 COPY proxy.py /opt/deepseek/proxy.py
-COPY LICENSE.deepseek LICENSE.llama33 NOTICE /opt/deepseek/
+COPY LICENSE.glm NOTICE /opt/deepseek/
 ENV LLAMA_CACHE=/root/.cache/llama.cpp LD_LIBRARY_PATH=/opt/llama/bin
 EXPOSE 8000
 CMD ["python3", "/opt/deepseek/proxy.py"]

@@ -1,8 +1,6 @@
-This image contains tensors from DeepSeek-R1-Distill-Llama-70B Q4_K_M,
-quantized by bartowski from deepseek-ai/DeepSeek-R1-Distill-Llama-70B.
-The model is derived from Llama 3.3. Llama 3.3 is licensed under the Llama
-3.3 Community License, Copyright (c) Meta Platforms, Inc. All Rights Reserved.
-Built with Llama.
+This image contains selected tensors from GLM-5.3-Flash-Coder-RCO-152E,
+quantized and released by lapadatbogdan. The base GLM-5.3-Flash model is
+released by Z.ai under the MIT license; see LICENSE.glm.
 
-Model: https://huggingface.co/deepseek-ai/DeepSeek-R1-Distill-Llama-70B
-Quantization: https://huggingface.co/bartowski/DeepSeek-R1-Distill-Llama-70B-GGUF
+Model: https://huggingface.co/lapadatbogdan/GLM-5.3-Flash-Coder-RCO-152E-GGUF
+Base: https://huggingface.co/zai-org/GLM-5.3-Flash
