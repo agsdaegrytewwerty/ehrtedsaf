@@ -36,7 +36,7 @@ def fetch_range(start, size, destination):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--shard", type=int, required=True, choices=range(1, 16))
+    parser.add_argument("--shard", type=int, required=True, choices=range(1, 11))
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--hash-tool", type=Path, required=True)
     parser.add_argument("--manifest", type=Path, required=True)
@@ -49,14 +49,14 @@ def main():
         os.ftruncate(index.fileno(), MODEL_SIZE)  # sparse: GGUFReader reads header and tensor descriptors
         reader = GGUFReader(index.name)
         # llama.cpp assigns 80 transformer blocks plus the output layer over
-        # 15 equal devices using upper_bound(il / 81, cumulative fractions).
-        start = min(80, ((args.shard - 1) * 81 + 14) // 15)
-        end = min(80, (args.shard * 81 + 14) // 15)
+        # 10 equal devices using upper_bound(il / 81, cumulative fractions).
+        start = min(80, ((args.shard - 1) * 81 + 9) // 10)
+        end = min(80, (args.shard * 81 + 9) // 10)
         tensors = []
         for tensor in reader.tensors:
             match = re.match(r"blk\.(\d+)\.", tensor.name)
             if ((match and start <= int(match.group(1)) < end) or
-                    (args.shard == 15 and tensor.name == "output.weight")) and tensor.n_bytes > CACHE_MIN:
+                    (args.shard == 10 and tensor.name == "output.weight")) and tensor.n_bytes > CACHE_MIN:
                 tensors.append((tensor.name, int(tensor.data_offset), int(tensor.n_bytes)))
     print(f"shard={args.shard} layers=[{start},{end}) tensors={len(tensors)} bytes={sum(x[2] for x in tensors)}", flush=True)
     manifest = []
