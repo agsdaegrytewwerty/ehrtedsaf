@@ -1,0 +1,13 @@
+FROM nvidia/cuda:12.4.1-devel-ubuntu22.04 AS build
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends git cmake build-essential ca-certificates && rm -rf /var/lib/apt/lists/*
+RUN git clone https://github.com/ggml-org/llama.cpp.git /src/llama && cd /src/llama && git checkout f10ff3b6aa41c29f3364f78391656225113374af
+RUN cmake -S /src/llama -B /src/llama/build -DCMAKE_BUILD_TYPE=Release -DGGML_CUDA=ON -DGGML_RPC=ON -DCMAKE_CUDA_ARCHITECTURES=86 && cmake --build /src/llama/build --target ggml-rpc-server -j 2
+
+FROM nvidia/cuda:12.4.1-runtime-ubuntu22.04
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3 python3-pip ca-certificates libgomp1 && rm -rf /var/lib/apt/lists/* && pip3 install --no-cache-dir 'websockets==12.0'
+COPY --from=build /src/llama/build/bin/ /opt/llama/bin/
+COPY proxy.py /opt/deepseek/proxy.py
+COPY LICENSE.deepseek LICENSE.llama33 NOTICE /opt/deepseek/
+ENV LLAMA_CACHE=/root/.cache/llama.cpp LD_LIBRARY_PATH=/opt/llama/bin
+EXPOSE 8000
+CMD ["python3", "/opt/deepseek/proxy.py"]

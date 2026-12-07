@@ -1,0 +1,69 @@
+name: Build DeepSeek Salad shards
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  base:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v5
+        with:
+          context: deepseek
+          file: deepseek/Dockerfile.base
+          platforms: linux/amd64
+          push: true
+          provenance: false
+          sbom: false
+          tags: ghcr.io/${{ github.repository_owner }}/renderboost-worker:deepseek-rpc-${{ github.sha }}
+
+  shards:
+    needs: base
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install 'gguf==0.19.0'
+      - run: cc -O3 -o /tmp/deepseek-fnv deepseek/fnv.c
+      - name: Download only this shard's tensor ranges
+        run: python deepseek/shard.py --shard '${{ matrix.shard }}' --output deepseek/cache --hash-tool /tmp/deepseek-fnv --manifest shard-manifest.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deepseek-manifest-${{ matrix.shard }}
+          path: shard-manifest.json
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v5
+        with:
+          context: deepseek
+          file: deepseek/Dockerfile.shard
+          platforms: linux/amd64
+          push: true
+          provenance: false
+          sbom: false
+          build-args: BASE_IMAGE=ghcr.io/${{ github.repository_owner }}/renderboost-worker:deepseek-rpc-${{ github.sha }}
+          tags: ghcr.io/${{ github.repository_owner }}/renderboost-worker:deepseek-shard-${{ github.sha }}-${{ matrix.shard }}

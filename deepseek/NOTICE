@@ -1,0 +1,8 @@
+This image contains tensors from DeepSeek-R1-Distill-Llama-70B Q4_K_M,
+quantized by bartowski from deepseek-ai/DeepSeek-R1-Distill-Llama-70B.
+The model is derived from Llama 3.3. Llama 3.3 is licensed under the Llama
+3.3 Community License, Copyright (c) Meta Platforms, Inc. All Rights Reserved.
+Built with Llama.
+
+Model: https://huggingface.co/deepseek-ai/DeepSeek-R1-Distill-Llama-70B
+Quantization: https://huggingface.co/bartowski/DeepSeek-R1-Distill-Llama-70B-GGUF
