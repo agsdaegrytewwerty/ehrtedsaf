@@ -169,6 +169,14 @@ jobs:
           git lfs pull --include="release/datafiles/startup.blend,release/datafiles/colormanagement/icc/*" --exclude=""
           python3 build_files/utils/make_update.py --no-blender
 
+      - name: Fix Eevee velocity fallback for Blender 5.3.0
+        if: env.BLENDER_VERSION == '5.3.0'
+        run: |
+          set -euo pipefail
+          test "$(git -C blender-src rev-parse HEAD)" = "02f0899d78e374b63e7181d9061e1f7ab03419cc"
+          git -C blender-src apply "$GITHUB_WORKSPACE/patches/blender-eevee-velocity-fallback.patch"
+          git -C blender-src diff --check
+
       - name: Apply Blender EGL device selection patch
         if: env.APPLY_EGL_PATCH == '1'
         run: |

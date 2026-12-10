@@ -1,0 +1,11 @@
+--- a/source/blender/draw/engines/eevee/eevee_velocity.cc
++++ b/source/blender/draw/engines/eevee/eevee_velocity.cc
+@@ -260,6 +260,8 @@
+       vel.geo.ofs[step_] = -1;
+       vel.id = 0;
+     }
++    /* The next sync must reacquire buffers after geometry is reevaluated. */
++    geometry_map.clear();
+     return;
+   }
+   geometry_steps[step_]->resize(max_ii(16, dst_ofs));
