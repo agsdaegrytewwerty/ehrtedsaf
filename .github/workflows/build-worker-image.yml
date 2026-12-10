@@ -70,8 +70,8 @@ jobs:
           work_dir="$(mktemp -d)"
           blender_archive="$work_dir/blender-safe.tar.xz"
           decoder_wheel="$work_dir/openimageio.whl"
-          run_checked download-blender curl -fsSL "https://github.com/agsdaegrytewwerty/ehrtedsaf/releases/download/blender-5.3.0-cycles-headless-rtx-osl-ffmpeg-audio-v1/blender-5.3.0-linux-x64-cycles-headless-rtx-osl-audio-lean-v5-safe.tar.xz" -o "$blender_archive"
-          run_checked verify-blender sh -c 'printf "%s  %s\n" "$1" "$2" | sha256sum -c -' sh '056c642418bd058541939e195d10a34fd17343c49ed50bb32f943c3e50fd2ad1' "$blender_archive"
+          run_checked download-blender curl -fsSL "https://github.com/agsdaegrytewwerty/ehrtedsaf/releases/download/blender-5.3.0-cycles-headless-rtx-osl-ffmpeg-audio-eevee-velocity-v1/blender-5.3.0-linux-x64-cycles-headless-rtx-osl-audio-lean-v5-safe.tar.xz" -o "$blender_archive"
+          run_checked verify-blender sh -c 'printf "%s  %s\n" "$1" "$2" | sha256sum -c -' sh 'bc460b8dbdb677d0a181b649a422ccfb875087dc23e954391e536c7fe67b9195' "$blender_archive"
           mkdir -p "$work_dir/blender"
           run_checked extract-blender tar -xJf "$blender_archive" -C "$work_dir/blender"
           site_packages="$work_dir/blender/blender-5.3.0-linux-x64/5.3/python/lib/python3.13/site-packages"
@@ -94,25 +94,25 @@ jobs:
       matrix:
         include:
           - variant: sm86
-            url: "https://github.com/agsdaegrytewwerty/ehrtedsaf/releases/download/blender-5.3.0-cycles-headless-rtx-osl-ffmpeg-audio-v1/blender-5.3.0-linux-x64-cycles-headless-rtx-osl-audio-lean-v5-sm86.tar.xz"
-            sha256: "09a4f18bdfe22d999228090c18b1d1c09766997656fb11309b37cc4de7e6332b"
-            artifact_id: "blender-5.3.0-cycles-headless-rtx-osl-ffmpeg-audio-v1:09a4f18bdfe22d999228090c18b1d1c09766997656fb11309b37cc4de7e6332b"
+            url: "https://github.com/agsdaegrytewwerty/ehrtedsaf/releases/download/blender-5.3.0-cycles-headless-rtx-osl-ffmpeg-audio-eevee-velocity-v1/blender-5.3.0-linux-x64-cycles-headless-rtx-osl-audio-lean-v5-sm86.tar.xz"
+            sha256: "4567beeb60828ec41b0663a4c5ac6cbd8b8a35a93e83baa4dfa506c4c3795498"
+            artifact_id: "blender-5.3.0-cycles-headless-rtx-osl-ffmpeg-audio-eevee-velocity-v1:4567beeb60828ec41b0663a4c5ac6cbd8b8a35a93e83baa4dfa506c4c3795498"
           - variant: sm89
-            url: "https://github.com/agsdaegrytewwerty/ehrtedsaf/releases/download/blender-5.3.0-cycles-headless-rtx-osl-ffmpeg-audio-v1/blender-5.3.0-linux-x64-cycles-headless-rtx-osl-audio-lean-v5-sm89.tar.xz"
-            sha256: "c839d626825e4e131a4d4892dc4aa320414fd5cc4381587fa38db8c43387a231"
-            artifact_id: "blender-5.3.0-cycles-headless-rtx-osl-ffmpeg-audio-v1:c839d626825e4e131a4d4892dc4aa320414fd5cc4381587fa38db8c43387a231"
+            url: "https://github.com/agsdaegrytewwerty/ehrtedsaf/releases/download/blender-5.3.0-cycles-headless-rtx-osl-ffmpeg-audio-eevee-velocity-v1/blender-5.3.0-linux-x64-cycles-headless-rtx-osl-audio-lean-v5-sm89.tar.xz"
+            sha256: "4b9a6a214c592c47e2ae5bdcc28064683e395e2a25a46786f4f9a6a5d4fa473e"
+            artifact_id: "blender-5.3.0-cycles-headless-rtx-osl-ffmpeg-audio-eevee-velocity-v1:4b9a6a214c592c47e2ae5bdcc28064683e395e2a25a46786f4f9a6a5d4fa473e"
           - variant: sm75
-            url: "https://github.com/agsdaegrytewwerty/ehrtedsaf/releases/download/blender-5.3.0-cycles-headless-rtx-osl-ffmpeg-audio-v1/blender-5.3.0-linux-x64-cycles-headless-rtx-osl-audio-lean-v5-sm75.tar.xz"
-            sha256: "ec556f8db34e1d0ee910e8c178baefd6f99bca24e40dcee38e17dd2cbdcefd7c"
-            artifact_id: "blender-5.3.0-cycles-headless-rtx-osl-ffmpeg-audio-v1:ec556f8db34e1d0ee910e8c178baefd6f99bca24e40dcee38e17dd2cbdcefd7c"
+            url: "https://github.com/agsdaegrytewwerty/ehrtedsaf/releases/download/blender-5.3.0-cycles-headless-rtx-osl-ffmpeg-audio-eevee-velocity-v1/blender-5.3.0-linux-x64-cycles-headless-rtx-osl-audio-lean-v5-sm75.tar.xz"
+            sha256: "25c24f065f2518360eb2b3eaab1d2f431f789148f30e7b92af1ab8686a101967"
+            artifact_id: "blender-5.3.0-cycles-headless-rtx-osl-ffmpeg-audio-eevee-velocity-v1:25c24f065f2518360eb2b3eaab1d2f431f789148f30e7b92af1ab8686a101967"
           - variant: sm120
-            url: "https://github.com/agsdaegrytewwerty/ehrtedsaf/releases/download/blender-5.3.0-cycles-headless-rtx-osl-ffmpeg-audio-v1/blender-5.3.0-linux-x64-cycles-headless-rtx-osl-audio-lean-v5-sm120.tar.xz"
-            sha256: "5e2ab464b376351b5a1bdb4b34182f310271793aee6d2d7d32325d0743b742b6"
-            artifact_id: "blender-5.3.0-cycles-headless-rtx-osl-ffmpeg-audio-v1:5e2ab464b376351b5a1bdb4b34182f310271793aee6d2d7d32325d0743b742b6"
+            url: "https://github.com/agsdaegrytewwerty/ehrtedsaf/releases/download/blender-5.3.0-cycles-headless-rtx-osl-ffmpeg-audio-eevee-velocity-v1/blender-5.3.0-linux-x64-cycles-headless-rtx-osl-audio-lean-v5-sm120.tar.xz"
+            sha256: "36f87448d0ea8106e1956d04763a88c8f9e421b3aa9ba5cf8a10650c4d1ee93a"
+            artifact_id: "blender-5.3.0-cycles-headless-rtx-osl-ffmpeg-audio-eevee-velocity-v1:36f87448d0ea8106e1956d04763a88c8f9e421b3aa9ba5cf8a10650c4d1ee93a"
           - variant: safe
-            url: "https://github.com/agsdaegrytewwerty/ehrtedsaf/releases/download/blender-5.3.0-cycles-headless-rtx-osl-ffmpeg-audio-v1/blender-5.3.0-linux-x64-cycles-headless-rtx-osl-audio-lean-v5-safe.tar.xz"
-            sha256: "056c642418bd058541939e195d10a34fd17343c49ed50bb32f943c3e50fd2ad1"
-            artifact_id: "blender-5.3.0-cycles-headless-rtx-osl-ffmpeg-audio-v1:056c642418bd058541939e195d10a34fd17343c49ed50bb32f943c3e50fd2ad1"
+            url: "https://github.com/agsdaegrytewwerty/ehrtedsaf/releases/download/blender-5.3.0-cycles-headless-rtx-osl-ffmpeg-audio-eevee-velocity-v1/blender-5.3.0-linux-x64-cycles-headless-rtx-osl-audio-lean-v5-safe.tar.xz"
+            sha256: "bc460b8dbdb677d0a181b649a422ccfb875087dc23e954391e536c7fe67b9195"
+            artifact_id: "blender-5.3.0-cycles-headless-rtx-osl-ffmpeg-audio-eevee-velocity-v1:bc460b8dbdb677d0a181b649a422ccfb875087dc23e954391e536c7fe67b9195"
           - variant: base
             url: ""
             sha256: ""
