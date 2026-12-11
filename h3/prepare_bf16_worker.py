@@ -34,9 +34,9 @@ for part in plan['parts']:
 
 models = json.loads((support / 'h3_runtime.json').read_text())['models']
 for model in models:
-    if model['folder'] != 'vae' or 'worker' not in model['roles']:
+    if model['folder'] not in ('vae', 'text_encoders') or 'worker' not in model['roles']:
         continue
-    target = Path('/opt/ComfyUI/models/vae') / Path(model['file']).name
+    target = Path('/opt/ComfyUI/models') / model['folder'] / Path(model['file']).name
     if target.exists() and target.stat().st_size == model['bytes']:
         continue
     target.parent.mkdir(parents=True, exist_ok=True)
