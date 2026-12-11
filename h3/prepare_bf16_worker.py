@@ -1,14 +1,19 @@
 """Fetch missing image-layer parts and VAEs, checking every file before use."""
 import hashlib
 import json
+import sys
 from pathlib import Path
 import urllib.request
 
 support = Path('/opt/projectswift-h3')
+encoder_only = '--encoder-only' in sys.argv
+video_only = '--video-only' in sys.argv
+if encoder_only and video_only:
+    raise SystemExit('Choose either --encoder-only or --video-only')
 parts_dir = support / 'model-parts'
 plan = json.loads((parts_dir / 'parts.json').read_text())
 offset = 0
-for part in plan['parts']:
+for part in ([] if encoder_only else plan['parts']):
     path = parts_dir / part['file']
     size = part['bytes']
     if not path.exists():
@@ -35,6 +40,10 @@ for part in plan['parts']:
 models = json.loads((support / 'h3_runtime.json').read_text())['models']
 for model in models:
     if model['folder'] not in ('vae', 'text_encoders') or 'worker' not in model['roles']:
+        continue
+    if encoder_only and model['folder'] != 'text_encoders':
+        continue
+    if video_only and model['folder'] == 'text_encoders':
         continue
     target = Path('/opt/ComfyUI/models') / model['folder'] / Path(model['file']).name
     if target.exists() and target.stat().st_size == model['bytes']:

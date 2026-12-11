@@ -28,7 +28,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
 Server(('::', int(os.environ['H3_PORT'])), Handler).serve_forever()
 PY
 status_pid="$!"
-"$python" "$support/prepare_bf16_worker.py"
+"$python" "$support/prepare_bf16_worker.py" --video-only
 "$python" "$support/model_assets.py" assemble --parts-dir "$support/model-parts" --models-dir "$comfy_dir/models"
 "$python" - <<'PY'
 import json
@@ -41,7 +41,7 @@ assert torch.cuda.get_device_properties(0).total_memory >= 23 * 1024**3, 'H3 wor
 plan = json.loads(Path('/opt/projectswift-h3/h3_runtime.json').read_text())
 role = Path('/opt/projectswift-h3/role').read_text().strip()
 for model in plan['models']:
-    if role == 'worker' and 'worker' in model['roles'] or role == 'conditioning' and 'local' in model['roles']:
+    if model['folder'] != 'text_encoders' and (role == 'worker' and 'worker' in model['roles'] or role == 'conditioning' and 'local' in model['roles']):
         path = Path('/opt/ComfyUI/models') / model['folder'] / Path(model['file']).name
         assert path.stat().st_size == model['bytes'], str(path)
 print(f'Using baked H3 {role} runtime on {torch.cuda.get_device_name(0)}', flush=True)
@@ -57,6 +57,7 @@ if [ -n "${PROJECTSWIFT_OUTPUT_BUFFER_URL:-}" ] \
 fi
 cd "$comfy_dir"
 export PROJECTSWIFT_H3_PORT="$port"
+"$python" "$support/deferred_encoder.py" "$port" &
 exec "$python" - "$@" <<'PY'
 import json, os, sys
 defaults = ['--lowvram', '--disable-pinned-memory', '--reserve-vram', '1.0', '--disable-auto-launch', '--disable-api-nodes']
