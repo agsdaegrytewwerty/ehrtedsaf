@@ -59,7 +59,7 @@ cd "$comfy_dir"
 export PROJECTSWIFT_H3_PORT="$port"
 exec "$python" - "$@" <<'PY'
 import json, os, sys
-defaults = ['--lowvram', '--reserve-vram', '1.0', '--disable-auto-launch', '--disable-api-nodes']
+defaults = ['--lowvram', '--disable-pinned-memory', '--reserve-vram', '1.0', '--disable-auto-launch', '--disable-api-nodes']
 settings_file = os.environ.get('PROJECTSWIFT_COMFY_ARGS_FILE')
 if settings_file:
     with open(settings_file) as source:

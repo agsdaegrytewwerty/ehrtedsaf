@@ -157,7 +157,42 @@ class LoadH3Condition:
         return (load_artifact(resolve_path(filename), metadata),)
 
 
+class ReleaseH3Models:
+    """Release the video model after sampling, before loading either VAE."""
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {"samples": ("LATENT",)}}
+
+    RETURN_TYPES = ("LATENT",)
+    CATEGORY = "ProjectSwift/H3"
+    FUNCTION = "release"
+
+    def release(self, samples):
+        import comfy.model_management
+        comfy.model_management.unload_all_models()
+        comfy.model_management.soft_empty_cache()
+        return (samples,)
+
+
+class ReleaseH3ConditionModels:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {"condition": ("CONDITIONING",)}}
+
+    RETURN_TYPES = ("CONDITIONING",)
+    CATEGORY = "ProjectSwift/H3"
+    FUNCTION = "release"
+
+    def release(self, condition):
+        import comfy.model_management
+        comfy.model_management.unload_all_models()
+        comfy.model_management.soft_empty_cache()
+        return (condition,)
+
+
 NODE_CLASS_MAPPINGS = {
     "ProjectSwiftSaveH3Condition": SaveH3Condition,
     "ProjectSwiftLoadH3Condition": LoadH3Condition,
+    "ProjectSwiftReleaseH3Models": ReleaseH3Models,
+    "ProjectSwiftReleaseH3ConditionModels": ReleaseH3ConditionModels,
 }
