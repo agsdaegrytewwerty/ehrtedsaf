@@ -44,4 +44,5 @@ jobs:
           provenance: false
           sbom: false
       - name: Record digest
-        run: printf 'H3 BF16 image: `ghcr.io/%s/projectswift-comfyui@%s`\n' '${{ github.repository_owner }}' '${{ steps.image.outputs.digest }}' >> "$GITHUB_STEP_SUMMARY"
+        run: |
+          printf 'H3 BF16 image: `ghcr.io/%s/projectswift-comfyui@%s`\n' '${{ github.repository_owner }}' '${{ steps.image.outputs.digest }}' >> "$GITHUB_STEP_SUMMARY"
