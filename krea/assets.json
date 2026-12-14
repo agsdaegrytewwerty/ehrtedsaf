@@ -22,58 +22,9 @@
   },
   {
     "folder": "loras",
-    "file": "babegenerator.ink-realism_helper.safetensors",
-    "url": "https://huggingface.co/75dhsx49/kylbyts/resolve/main/babegenerator.ink-realism_helper.safetensors",
-    "bytes": 1562410464,
-    "sha256": "d42afba88e236ba94d2053a14ba1facc06808095aa6e1096ac5cb24644d3f2c7"
-  },
-  {
-    "folder": "loras",
-    "file": "Krea_2_zidiusArt_Melancholy_v2.safetensors",
-    "url": "https://huggingface.co/k2loras/krea2-lora-archive/resolve/main/2026-07-10/Krea-2/2747740_Krea2---Melancholy/3116962/Krea_2_zidiusArt_Melancholy_v2.safetensors",
-    "bytes": 228588904,
-    "sha256": "4e144f15000b46e32b68c5e2e348eed0773f19a3abace06a3b97748231ef787b"
-  },
-  {
-    "folder": "loras",
-    "file": "AltGirlKreaV1.5.safetensors",
-    "url": "https://huggingface.co/Kutches/Kr3a/resolve/main/AltGirlKreaV1.5.safetensors",
-    "bytes": 228587784,
-    "sha256": "56745739363f383d494cf1b5a099b66643cffcd9d2688d7a90a6ac1866889d58"
-  },
-  {
-    "folder": "loras",
-    "file": "Krea2_TextFusion_Refusal_Reduction.safetensors",
-    "url": "https://huggingface.co/Kutches/Kr3a/resolve/main/Krea2_TextFusion_Refusal_Reduction.safetensors",
-    "bytes": 27665664,
-    "sha256": "84ec722ddab93f6489c5315bca25de5dd1a7b7ec5045a3c4ce2f97f62e54e8e6"
-  },
-  {
-    "folder": "loras",
-    "file": "krea2_style_reference.safetensors",
-    "url": "https://huggingface.co/Comfy-Org/Krea-2/resolve/main/loras/krea2_style_reference.safetensors",
-    "bytes": 457111760,
-    "sha256": "f50df5a9e62e4be8aa926a63dd5bb1a64770c4004f763c1208007ae13daa82b8"
-  },
-  {
-    "folder": "loras",
     "file": "Chaos_Painting_Krea2.safetensors",
     "url": "https://huggingface.co/LupusNyx/TestKrea/resolve/main/Chaos_Painting_Krea2_kyrex_style_chaotic_painting_with_visible_brush_strokes.safetensors",
     "bytes": 228587800,
     "sha256": "49f67b101af9305455ccd8ae2aff1589ec130b671693f07e0da04e2ce6765da5"
-  },
-  {
-    "folder": "loras",
-    "file": "krea2_identity_edit_v2_r128.safetensors",
-    "url": "https://huggingface.co/conradlocke/krea2-identity-edit/resolve/main/krea2_identity_edit_v2_r128.safetensors",
-    "bytes": 914188768,
-    "sha256": "2082515f1eb66532f5efb5343eb15048a29e3abe9f356e35e784cc60d00b45f7"
-  },
-  {
-    "folder": "loras",
-    "file": "krea2_turbo_openpose_controlnet.safetensors",
-    "url": "https://huggingface.co/thedeoxen/Krea-2-pose-controlnet/resolve/main/krea2_turbo_openpose_controlnet.safetensors",
-    "bytes": 228587504,
-    "sha256": "0ddc3aafce4abdf7af3309b2f00c1bacdf15df1f2b4fb7adc9ff71795da90ecf"
   }
 ]
