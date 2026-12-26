@@ -1,0 +1,62 @@
+# syntax=docker/dockerfile:1
+FROM ubuntu:24.04 AS base
+ENV DEBIAN_FRONTEND=noninteractive PIP_DISABLE_PIP_VERSION_CHECK=1 PYTHONUNBUFFERED=1 \
+    LD_LIBRARY_PATH=/opt/ComfyUI/venv/lib/python3.12/site-packages/nvidia/cu13/lib
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates curl git python3.12 python3.12-venv libzstd1 \
+    && rm -rf /var/lib/apt/lists/*
+
+FROM base AS builder
+RUN apt-get update && apt-get install -y --no-install-recommends g++
+WORKDIR /opt/projectswift-krea
+COPY compact/weights.py compact/layout.cpp ./
+RUN g++ -std=c++17 -O3 -fPIC -shared layout.cpp -o layout.so
+
+FROM builder AS krea-assets
+COPY krea/assets.json krea/krea5080.py ./
+RUN python3.12 krea5080.py assets
+
+FROM base AS runtime
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ffmpeg libgomp1 libgl1 libglib2.0-0 libsndfile1 gcc libc6-dev python3.12-dev \
+    && rm -rf /var/lib/apt/lists/*
+ARG COMFY_REVISION=d707c97a7d557b147cabf5831f2ed9e404da2afb
+RUN git init -q /opt/ComfyUI \
+    && git -C /opt/ComfyUI remote add origin https://github.com/Comfy-Org/ComfyUI.git \
+    && git -C /opt/ComfyUI fetch --depth 1 origin "$COMFY_REVISION" \
+    && git -C /opt/ComfyUI checkout --detach FETCH_HEAD \
+    && rm -rf /opt/ComfyUI/.git
+WORKDIR /opt/ComfyUI
+RUN python3.12 -m venv --copies /opt/ComfyUI/venv
+ENV PATH="/opt/ComfyUI/venv/bin:$PATH" PIP_NO_CACHE_DIR=1
+# Identical CUDA 13 build to the verified Blackwell startup installer.
+RUN python -m pip install --no-compile --only-binary=:all: --retries 5 \
+    'https://download-r2.pytorch.org/whl/cu130/torch-2.10.0%2Bcu130-cp312-cp312-manylinux_2_28_x86_64.whl#sha256=858f0cbcc78d726fea9499eb3464faa98392fa093845a3262209bd226b7844d6' \
+    'https://download-r2.pytorch.org/whl/cu130/torchvision-0.25.0%2Bcu130-cp312-cp312-manylinux_2_28_x86_64.whl#sha256=c2f5e38f0cd57a2796e4503c0f13365deba01dbc167ef820f0beec7ca96f5f2e' \
+    'https://download-r2.pytorch.org/whl/cu130/torchaudio-2.10.0%2Bcu130-cp312-cp312-manylinux_2_28_x86_64.whl#sha256=ed573e7319ba9a6e137b4895eddf4c9fcd424bb4e10a629267d64b55acc57fbb'
+RUN printf 'torch==2.10.0+cu130\ntorchvision==0.25.0+cu130\ntorchaudio==2.10.0+cu130\ntriton==3.6.0\n' >/tmp/constraints.txt \
+    && python -m pip install --no-compile -c /tmp/constraints.txt -r requirements.txt \
+       zstandard soundfile==0.13.1 transformers==5.27.1 safetensors==0.8.0 \
+    && python -m pip check && python -m pip freeze >requirements-installed.lock \
+    && python -B -c 'import torch, triton, torchvision, torchaudio, comfy_kitchen, av, safetensors; assert torch.__version__=="2.10.0+cu130" and "sm_120" in torch._C._cuda_getArchFlags().split() and triton.__version__=="3.6.0"'
+COPY h3/h3_condition_nodes/__init__.py custom_nodes/projectswift_h3_condition/__init__.py
+COPY h3/h3_worker_routes.py custom_nodes/projectswift_h3_routes/__init__.py
+COPY h3/h3_bf16_runtime.json custom_nodes/projectswift_h3_routes/h3_runtime.json
+COPY --from=builder /opt/projectswift-krea/layout.so /opt/projectswift-krea/weights.py /opt/projectswift-krea/
+COPY krea/assets.json /opt/projectswift-krea/assets.json
+COPY krea/krea5080.py ./
+COPY krea/nodes/__init__.py krea/nodes/LICENSE custom_nodes/comfyui-krea2edit/
+COPY --chmod=755 scripts/projectswift-compact-startup.sh /usr/local/bin/projectswift-krea-startup
+RUN python -B krea5080.py install && python -m py_compile nodes.py krea5080.py comfy/sd.py \
+    && bash -n /usr/local/bin/projectswift-krea-startup \
+    && PYTHONPATH=/opt/projectswift-krea python -B -c 'import weights'
+EXPOSE 8188
+CMD ["/usr/local/bin/projectswift-krea-startup"]
+
+FROM runtime AS krea-worker
+LABEL org.opencontainers.image.title="ProjectSwift Krea 2 compact Blackwell worker"
+COPY --from=krea-assets /assets/checkpoint/a.pack /opt/projectswift-krea/checkpoint/a.pack
+COPY --from=krea-assets /assets/checkpoint/b.pack /opt/projectswift-krea/checkpoint/b.pack
+COPY --from=krea-assets /assets/checkpoint/index.json /opt/projectswift-krea/checkpoint/index.json
+COPY --from=krea-assets /assets/models/ /opt/ComfyUI/models/
+RUN python -B -c 'import krea5080 as k; a=k.assets(); assert all((k.ROOT/"models"/d/a[d]["file"]).stat().st_size==a[d]["bytes"] for d in ("vae","loras")); assert not (k.ROOT/"models/text_encoders"/k.ENCODER).exists()'
