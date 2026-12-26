@@ -1,0 +1,57 @@
+name: Build shared Krea and H3 runtime
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/h3-shared-compact]
+    paths: [Dockerfile.shared, 'swifth3/**', h3compact/assets.json, .github/workflows/build-shared.yml]
+permissions:
+  contents: read
+  packages: write
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - name: Make room for model layers
+        run: |
+          sudo rm -rf /usr/local/lib/android /opt/ghc /usr/share/dotnet /opt/hostedtoolcache/CodeQL
+          docker system prune -af
+          df -h /
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and publish
+        id: image
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: Dockerfile.shared
+          build-args: |
+            BASE=ghcr.io/agsdaegrytewwerty/projectswift-comfyui@sha256:9a05628484e8517209a8ed378815d0d09b7494562f5269d13909d4f2236cfac4
+            PACK=sha256:5af5b861b8d939d02f007ce8a94264a5303d22c94e8c6e9907b9d1f620fc55ef
+            REVISION=${{ github.sha }}
+          platforms: linux/amd64
+          outputs: type=registry,oci-mediatypes=true,compression=zstd,compression-level=3,force-compression=false
+          tags: ghcr.io/${{ github.repository_owner }}/projectswift-comfyui:krea-shared-${{ github.sha }}
+          provenance: false
+          sbom: false
+      - name: Check published layers
+        env:
+          IMAGE: ghcr.io/${{ github.repository_owner }}/projectswift-comfyui@${{ steps.image.outputs.digest }}
+        run: |
+          docker buildx imagetools inspect --raw "$IMAGE" > "$RUNNER_TEMP/manifest.json"
+          python3 - "$RUNNER_TEMP/manifest.json" <<'PY'
+          import json, sys
+          layers=json.load(open(sys.argv[1]))['layers']
+          assert layers and all(l['mediaType'].endswith('+zstd') and l['size'] < 10_000_000_000 for l in layers)
+          size=sum(l['size'] for l in layers)
+          assert size < 35_000_000_000
+          print('Verified OCI Zstd payload',size)
+          PY
+      - name: Record digest
+        run: |
+          printf 'Krea image: `ghcr.io/%s/projectswift-comfyui@%s`\n' '${{ github.repository_owner }}' '${{ steps.image.outputs.digest }}' >> "$GITHUB_STEP_SUMMARY"

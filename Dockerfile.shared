@@ -1,0 +1,28 @@
+# syntax=docker/dockerfile:1
+ARG BASE
+FROM $BASE
+ARG PACK
+ARG REVISION
+WORKDIR /opt/ComfyUI
+COPY swifth3/ swifth3/
+COPY h3compact/assets.json swifth3/assets.json
+COPY swifth3/register.py custom_nodes/projectswift_h3_fast/__init__.py
+RUN ln -s /opt/projectswift-krea/weights.py swifth3/weights.py \
+    && printf '%s\n' "$PACK" > swifth3/digest \
+    && printf '%s\n' "$REVISION" > swifth3/revision \
+    && python -B - <<'PY'
+import re, torch
+from swifth3 import weights, transfer, device, h3pack, worker, pixels, tiles, fastpath
+assert re.fullmatch(r'sha256:[0-9a-f]{64}', (transfer.HERE/'digest').read_text().strip())
+assert len(h3pack.EXPECTED)==200
+assert set(transfer.MODELS[0]['roles'])=={'worker'}
+assert not transfer.PACK.exists()
+assert not list(transfer.HERE.rglob('*.safetensors'))
+caps=torch._C._cuda_getArchFlags().split()
+print('CUDA architectures',caps)
+assert any(s in caps for s in ('sm_80','sm_86')) and 'sm_120' in caps
+for sm in (86,89,120):
+    print('H3 kernel binary',sm,len(device.compile_code(sm)))
+PY
+LABEL org.opencontainers.image.title="ProjectSwift Krea and on-demand H3"
+CMD ["/usr/local/bin/projectswift-krea-startup"]
