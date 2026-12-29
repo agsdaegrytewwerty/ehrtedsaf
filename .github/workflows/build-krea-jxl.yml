@@ -1,0 +1,61 @@
+name: Krea offline JPEG XL
+on:
+  push:
+    branches: [codex/krea-jxl-offline]
+    paths: [Dockerfile.krea-jxl, 'jxl/**', .github/workflows/build-krea-jxl.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+  packages: write
+jobs:
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - flavor: 5080
+            base: sha256:9a05628484e8517209a8ed378815d0d09b7494562f5269d13909d4f2236cfac4
+          - flavor: shared
+            base: sha256:05b139fbf2e6889e722113d13f015e2fdf75009a93802d5bbc1212eeefeacb10
+    env:
+      IMAGE: ghcr.io/${{ github.repository_owner }}/projectswift-comfyui
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        id: publish
+        with:
+          context: .
+          file: Dockerfile.krea-jxl
+          platforms: linux/amd64
+          build-args: BASE=${{ env.IMAGE }}@${{ matrix.base }}
+          outputs: type=registry,oci-mediatypes=true,compression=zstd,compression-level=3,force-compression=false
+          tags: ${{ env.IMAGE }}:krea-jxl-${{ matrix.flavor }}-${{ github.sha }}
+          provenance: false
+          sbom: false
+      - name: Check registry manifests
+        env:
+          BASE: ${{ matrix.base }}
+          DIGEST: ${{ steps.publish.outputs.digest }}
+        run: |
+          docker buildx imagetools inspect --raw "$IMAGE@$BASE" > before.json
+          docker buildx imagetools inspect --raw "$IMAGE@$DIGEST" > after.json
+          python3 - <<'PY'
+          import json
+          before = json.load(open("before.json"))["layers"]
+          after = json.load(open("after.json"))["layers"]
+          assert len(after) == len(before) + 1
+          assert [(d["digest"], d["size"]) for d in after[:-1]] == [(d["digest"], d["size"]) for d in before]
+          assert after[-1]["size"] < 15000000 and after[-1]["mediaType"].endswith("+zstd")
+          print("Retained every base layer. Added bytes", after[-1]["size"])
+          PY
+          echo "$IMAGE@$DIGEST" >> "$GITHUB_STEP_SUMMARY"

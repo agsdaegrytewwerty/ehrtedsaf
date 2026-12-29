@@ -1,0 +1,9 @@
+# syntax=docker/dockerfile:1
+ARG BASE
+FROM python:3.12-slim AS tools
+ADD --checksum=sha256:637599dae477dbb4e6d6ee71b0554e8a65c20dc25fd2892cf2bebb935d54d527 https://github.com/libjxl/libjxl/releases/download/v0.13.0/jxl-linux-x86_64-static.tar.lz /tmp/jxl.tar.lz
+COPY jxl/install.py /tmp/install.py
+RUN --network=none python /tmp/install.py
+
+FROM $BASE
+COPY --link --from=tools /verified/ /opt/projectswift-jxl/
