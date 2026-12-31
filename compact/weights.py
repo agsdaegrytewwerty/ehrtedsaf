@@ -89,8 +89,13 @@ def decode(record, blob, extra):
     require(len(blob)==length and len(extra)==side and 0<n<=LIMIT, 'frame')
     dst = ct.create_string_buffer(n)
     decoded = dst if mode==1 else ct.create_string_buffer(n)
-    require(z.ZSTD_decompress(decoded,n,blob,length)==n,'Zstd frame')
-    if mode==8:
+    if mode==9:
+        import fp8
+        require(n%256==0 and n==r*c,'FP8 size')
+        decoded=fp8.decode(blob,n)
+    else:
+        require(z.ZSTD_decompress(decoded,n,blob,length)==n,'Zstd frame')
+    if mode in (8,9):
         require(n==r*c and side==n//8+2*(r+c),'FP8 side data')
         require(lib.restore8(decoded,dst,extra,r,c)==0,'FP8 inverse')
     elif mode!=1:
