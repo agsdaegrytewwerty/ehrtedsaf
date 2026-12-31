@@ -15,12 +15,67 @@ root = Path(__file__).resolve().parents[1]
 with tempfile.TemporaryDirectory() as tmp:
     pkg = Path(tmp)/'swifth3'
     pkg.mkdir()
-    for name in ('__init__', 'transfer', 'worker', 'recovery', 'device', 'dense'):
+    for name in ('__init__', 'transfer', 'worker', 'recovery', 'device', 'dense', 'ffv1_seed', 'h3_direct_ffv1'):
         shutil.copy(root/'swifth3'/(name+'.py'),pkg)
     shutil.copy(root/'h3compact'/'assets.json',pkg)
     sys.path.insert(0,tmp)
-    from swifth3 import dense, recovery, worker
+    from swifth3 import dense, recovery, worker, ffv1_seed as seed, h3_direct_ffv1 as codec
     sys.path.pop(0)
+
+
+class FFV1Test(unittest.TestCase):
+    shape = (124, 1792, 1344, 3)
+
+    def setUp(self):
+        self.enterContext(patch.object(seed, "_DISABLED", False))
+        self.enterContext(patch.dict(os.environ, PROJECTSWIFT_H3_FFV1_STATS="1"))
+
+    def test_pass_log(self):
+        raw = seed._read_log(root / "swifth3/ffv1-256.u32.xz")
+        self.assertEqual(len(raw.split()), 527169)
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            self.assertEqual(seed.pass_args(base, raw),
+                             ["-pass:v", "2", "-passlogfile:v", str(base/"common")])
+            self.assertEqual((base/"common-0.log").read_bytes(), raw)
+            self.assertRaises(ValueError, seed._read_log, base/"common-0.log")
+            self.assertEqual(seed.pass_args(base, None), [])
+
+    def test_compatible_shapes_only(self):
+        with patch.object(seed.shutil, "which", return_value=sys.executable), \
+             patch.object(seed, "_checked_log", return_value=b"counts") as probe:
+            for shape in (self.shape, (124, 672, 896, 3)):
+                self.assertEqual(seed.profile(shape, 24, codec._PROFILE), b"counts")
+            self.assertIsNone(seed.profile((124, 720, 1280, 3), 24, codec._PROFILE))
+            self.assertIsNone(seed.profile(self.shape, 25, codec._PROFILE))
+            os.environ["PROJECTSWIFT_H3_FFV1_STATS"] = "0"
+            self.assertIsNone(seed.profile(self.shape, 24, codec._PROFILE))
+            self.assertEqual(probe.call_count, 2)
+
+    def test_unsupported_ffmpeg_does_not_touch_stream(self):
+        with patch.object(seed.shutil, "which", return_value=sys.executable), \
+             patch.object(seed, "_checked_log", side_effect=ValueError) as probe, \
+             patch.object(codec, "_encode_movie", return_value="result") as encode:
+            for _ in range(2):
+                self.assertEqual(codec.encode_movie("", SimpleNamespace(shape=self.shape), None,
+                                                     24, rgb_ready=True), "result")
+                self.assertIsNone(encode.call_args.args[-1])
+            probe.assert_called_once()
+
+    def test_retry_only_replayable_input(self):
+        with patch.object(seed, "profile", return_value=b"log"), \
+             patch.object(codec, "_encode_movie", side_effect=[BrokenPipeError, "plain"]) as encode:
+            self.assertEqual(codec.encode_shared_movie("", SimpleNamespace(shape=self.shape),
+                                                       None, 24), "plain")
+            self.assertEqual([call.args[-1] for call in encode.call_args_list], [b"log", None])
+            self.assertTrue(seed._DISABLED)
+        seed._DISABLED = False
+        with patch.object(seed, "profile", return_value=b"log"), \
+             patch.object(codec, "_encode_movie", side_effect=ValueError) as encode:
+            self.assertRaises(ValueError, codec.encode_movie, "", SimpleNamespace(shape=self.shape),
+                              None, 24, rgb_ready=True)
+            encode.assert_called_once()
+            self.assertTrue(seed._DISABLED)
 
 
 class GraphTest(unittest.TestCase):

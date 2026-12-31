@@ -6,6 +6,14 @@ import shutil
 import subprocess
 import tempfile
 
+from . import ffv1_seed
+
+
+_PROFILE = [
+    "-c:v", "ffv1", "-level", "3", "-g", "1", "-coder", "range_tab",
+    "-context", "0", "-slices", "256", "-slicecrc", "1", "-pix_fmt", "bgr0",
+]
+
 
 def _pcm16(audio):
     # The previous SaveAudio path feeds packed float32 to PyAV's 16-bit FLAC
@@ -36,6 +44,25 @@ def _rgb(image):
 
 
 def encode_movie(directory, images, audio, fps, progress=None, *, verified=None, rgb_ready=False):
+    stats = ffv1_seed.profile(images.shape, fps, _PROFILE)
+    try:
+        return _encode_movie(directory, images, audio, fps, progress, verified, rgb_ready, stats)
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        if stats is None:
+            raise
+        ffv1_seed.disable(exc)
+        if rgb_ready:
+            # Movie.save owns stream cancellation and re-decodes the existing latents
+            # into a tensor. Never try to replay a partially consumed FramePipe.
+            raise
+        return _encode_movie(directory, images, audio, fps, progress, verified, rgb_ready, None)
+
+
+# Feature probe for the launcher, which also supports earlier worker images.
+encode_shared_movie = encode_movie
+
+
+def _encode_movie(directory, images, audio, fps, progress, verified, rgb_ready, stats):
     count, height, width, channels = images.shape
     if channels != 3 or count < 1 or not 1 <= fps <= 120:
         raise ValueError("Expected RGB video")
@@ -52,10 +79,9 @@ def encode_movie(directory, images, audio, fps, progress=None, *, verified=None,
             "-framerate", str(fps), "-i", "pipe:0",
             "-f", "s16le", "-ar", str(rate), "-ac", str(nch), "-i", str(track),
             "-map", "0:v:0", "-map", "1:a:0", "-fps_mode", "passthrough",
-            "-c:v", "ffv1", "-level", "3", "-g", "1", "-coder", "range_tab",
-            "-context", "0", "-slices", "256", "-slicecrc", "1", "-pix_fmt", "bgr0",
+            *_PROFILE,
             "-threads:v", threads, "-color_range", "pc", "-colorspace", "rgb",
-            "-c:a", "copy", "-video_track_timescale", str(fps * 512),
+            *ffv1_seed.pass_args(tmp, stats), "-c:a", "copy", "-video_track_timescale", str(fps * 512),
             "-movflags", "+faststart", str(movie)]
         pixels = hashlib.sha256()
         with subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL) as encoder:
