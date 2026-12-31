@@ -15,11 +15,11 @@ root = Path(__file__).resolve().parents[1]
 with tempfile.TemporaryDirectory() as tmp:
     pkg = Path(tmp)/'swifth3'
     pkg.mkdir()
-    for name in ('__init__', 'transfer', 'worker', 'recovery'):
+    for name in ('__init__', 'transfer', 'worker', 'recovery', 'device', 'dense'):
         shutil.copy(root/'swifth3'/(name+'.py'),pkg)
     shutil.copy(root/'h3compact'/'assets.json',pkg)
     sys.path.insert(0,tmp)
-    from swifth3 import recovery, worker
+    from swifth3 import dense, recovery, worker
     sys.path.pop(0)
 
 
@@ -103,6 +103,176 @@ class RecoveryNormTest(unittest.TestCase):
         self.assertEqual(d.run.call_count, 1)
         self.assertEqual(d.native, 2)
         self.assertFalse(recovery.RecoveryNorm().disabled)
+
+
+class AttentionTest(unittest.TestCase):
+    def setUp(self):
+        from contextlib import nullcontext
+        self.current = ContextVar("request", default=None)
+        self.current.set({"recovery": True})
+
+        class Box:
+            def __init__(self):
+                self.live = True
+
+            def peek(self):
+                assert self.live
+                return 1
+
+            def take(self):
+                assert self.live
+                self.live = False
+
+        class Output:
+            dtype = "bf16"
+            shape = (1, 24586, 7168)
+
+            def view(self, dtype):
+                return self.bits
+
+        def output(value):
+            obj = Output()
+            obj.bits = value
+            return obj
+
+        self.box = Box
+        self.native = output(1)
+        self.good = output(1)
+        self.bad = output(0)
+        self.count = 0
+
+        def original(q, k, v, *args, **kw):
+            self.count += 1
+            q.take()
+            k.take()
+            v.take()
+            return self.native
+
+        self.original = original
+        self.model = SimpleNamespace(optimized_attention=original)
+        attention = SimpleNamespace(attention_pytorch=original, AttentionTensorContainer=Box)
+        torch = SimpleNamespace(__version__="2.10.0+cu130", int16=1, equal=lambda a, b: a == b)
+        self.enterContext(patch.dict(sys.modules, {
+            "torch": torch,
+            "comfy.ldm.minimax": SimpleNamespace(model=self.model),
+            "comfy.ldm.modules": SimpleNamespace(attention=attention),
+            "comfy.model_prefetch": SimpleNamespace(pause_malloc_graph=nullcontext),
+        }))
+        self.enterContext(patch.dict(os.environ, PROJECTSWIFT_H3_RECOVERY_ATTN="1"))
+        buf = type("Packed", (), {"device": "cuda", "__len__": lambda _: 24586})()
+        self.enterContext(patch.object(dense, "packed", return_value=buf))
+        self.launch = self.enterContext(patch.object(dense, "_forward", return_value=self.good))
+
+    def call(self, **kw):
+        boxes = [self.box() for _ in range(3)]
+        args = dict(mask=None, skip_reshape=True, transformer_options={"minimax_h3_layout": 1})
+        args.update(kw)
+        value = self.model.optimized_attention(*boxes, 56, **args)
+        self.assertTrue(all(not b.live for b in boxes))
+        return value
+
+    def test_attention_scope(self):
+        with self.assertRaises(InterruptedError), dense.dense_attention(self.current):
+            self.assertIs(self.call(), self.good)
+            self.assertIs(self.call(), self.good)
+            self.assertEqual(self.count, 1)
+            token = self.current.set({"recovery": True})
+            self.assertIs(self.call(), self.native)
+            self.current.reset(token)
+            raise InterruptedError
+        self.assertIs(self.model.optimized_attention, self.original)
+
+    def test_mismatch_reuses_original_result(self):
+        self.launch.return_value = self.bad
+        with dense.dense_attention(self.current):
+            for i in range(2):
+                self.assertIs(self.call(), self.native)
+        self.assertEqual(self.count, 2)
+        self.assertEqual(self.launch.call_count, 1)
+
+    def test_gpu_error_after_check(self):
+        self.launch.side_effect = [self.good, RuntimeError("kernel")]
+        with dense.dense_attention(self.current):
+            self.assertIs(self.call(), self.good)
+            for i in range(2):
+                self.assertIs(self.call(), self.native)
+        self.assertEqual(self.count, 3)
+        self.assertEqual(self.launch.call_count, 2)
+
+    def test_attention_bypass(self):
+        with dense.dense_attention(self.current):
+            for kw in [dict(mask=1), dict(scale=1), dict(skip_reshape=False),
+                       dict(transformer_options={}), dict(preferred_attention=SimpleNamespace(function=1)),
+                       dict(transformer_options={"minimax_h3_layout": 1, "optimized_attention_override": 1})]:
+                self.assertIs(self.call(**kw), self.native)
+        os.environ["PROJECTSWIFT_H3_RECOVERY_ATTN"] = "0"
+        with dense.dense_attention(self.current):
+            self.assertIs(self.call(), self.native)
+        self.launch.assert_not_called()
+
+
+class ProjectionTest(unittest.TestCase):
+    def setUp(self):
+        from contextlib import nullcontext
+        self.current = ContextVar("request", default=None)
+        self.current.set({"recovery": True})
+        self.native = Mock(return_value="native")
+        self.linear = SimpleNamespace(forward=self.native)
+        self.block = SimpleNamespace(fc1=Mock(), fc2=Mock(side_effect=lambda y: y))
+        self.x = type("Rows", (), {"device": "cuda", "__len__": lambda _: 92230})()
+        self.ref = SimpleNamespace(shape=(92230, 14336), dtype="bf16", view=lambda dtype: 1)
+        self.good = SimpleNamespace(shape=self.ref.shape, dtype="bf16", view=lambda dtype: 1)
+        self.bad = SimpleNamespace(shape=self.ref.shape, dtype="bf16", view=lambda dtype: 0)
+        self.restore = Mock(side_effect=lambda fc, x: nullcontext("w"))
+        self.baseline = Mock(return_value=self.ref)
+        torch = SimpleNamespace(__version__="2.10.0+cu130", int16=1, equal=lambda a, b: a == b,
+                                nn=SimpleNamespace(functional=SimpleNamespace(linear=self.baseline)))
+        self.enterContext(patch.dict(sys.modules, {
+            "torch": torch,
+            "comfy": SimpleNamespace(ops=SimpleNamespace(INPUT_ACT_EAGER={"swiglu": lambda x: x})),
+            "comfy.ldm.minimax.model": SimpleNamespace(MLP=self.linear),
+            "comfy.model_prefetch": SimpleNamespace(pause_malloc_graph=nullcontext),
+            "swifth3.fastpath": SimpleNamespace(staged=self.restore),
+        }))
+        self.enterContext(patch.dict(os.environ, PROJECTSWIFT_H3_RECOVERY_PAIR="1"))
+        self.enterContext(patch.object(dense, "eligible_mlp", return_value=True))
+        self.enterContext(patch.object(dense, "kernel"))
+        self.launch = self.enterContext(patch.object(dense, "_paired", return_value=self.good))
+
+    def test_restores_once_and_compares_once(self):
+        with dense.paired_projection(self.current):
+            for _ in range(2):
+                self.assertIs(self.linear.forward(self.block, self.x), self.good)
+        self.assertEqual(self.restore.call_count, 2)
+        self.assertEqual(self.baseline.call_count, 1)
+        self.assertEqual(self.block.fc2.call_count, 2)
+        self.assertIs(self.linear.forward, self.native)
+
+    def test_first_mismatch_falls_back(self):
+        self.launch.return_value = self.bad
+        with dense.paired_projection(self.current):
+            self.assertIs(self.linear.forward(self.block, self.x), self.ref)
+            self.assertEqual(self.linear.forward(self.block, self.x), "native")
+        self.assertEqual(self.block.fc2.call_count, 1)
+        self.assertEqual(self.launch.call_count, 1)
+        self.assertEqual(self.native.call_count, 1)
+
+    def test_never_retry_down_projection(self):
+        self.block.fc2.side_effect = RuntimeError("down projection")
+        with self.assertRaises(RuntimeError), dense.paired_projection(self.current):
+            self.linear.forward(self.block, self.x)
+        self.assertEqual(self.block.fc2.call_count, 1)
+        self.native.assert_not_called()
+        self.assertIs(self.linear.forward, self.native)
+
+    def test_skip_patched_layers_and_other_requests(self):
+        with dense.paired_projection(self.current):
+            with patch.object(dense, "eligible_mlp", return_value=False):
+                self.assertEqual(self.linear.forward(self.block, self.x), "native")
+            token = self.current.set(dict(recovery=True))
+            self.assertEqual(self.linear.forward(self.block, self.x), "native")
+            self.current.reset(token)
+        self.launch.assert_not_called()
 
 
 if __name__ == '__main__':

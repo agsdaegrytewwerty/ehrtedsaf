@@ -8,6 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextvars import ContextVar
 from uuid import UUID
 from .recovery import fused_ffn, fused_norm
+from .dense import dense_attention, paired_projection
 from functools import wraps, lru_cache
 from pathlib import Path
 
@@ -318,7 +319,8 @@ def install():
                 return await original(self,prompt,*args,**kw)
             token=CURRENT.set(dict(shape=meta,recovery=True,hints={}))
             try:
-                with fused_ffn(CURRENT), fused_norm(CURRENT):
+                with (fused_ffn(CURRENT), fused_norm(CURRENT),
+                      dense_attention(CURRENT), paired_projection(CURRENT)):
                     return await original(self,remap(prompt,stream),*args,**kw)
             finally:
                 CURRENT.reset(token)

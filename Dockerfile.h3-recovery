@@ -1,4 +1,4 @@
 # syntax=docker/dockerfile:1
 ARG BASE
 FROM $BASE
-COPY --link swifth3/worker.py swifth3/recovery.py swifth3/pixels.py /opt/ComfyUI/swifth3/
+COPY --link swifth3/worker.py swifth3/recovery.py swifth3/pixels.py swifth3/dense.py swifth3/h3_attention.cu swifth3/paired.cu /opt/ComfyUI/swifth3/
