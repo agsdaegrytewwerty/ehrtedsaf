@@ -6,6 +6,8 @@ import os
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from contextvars import ContextVar
+from uuid import UUID
+from .recovery import fused_ffn
 from functools import wraps, lru_cache
 from pathlib import Path
 
@@ -13,6 +15,7 @@ from .transfer import CACHE, NAME, READY, MODELS, PACK
 
 VIDEO,AUDIO=[Path(m['file']).name for m in MODELS[1:]]
 CURRENT=ContextVar('swift_h3_request',default=None)
+RECOVERY='ProjectSwiftH3CheckpointSampler'
 ARCH={(8,6):'3090',(8,9):'4090',(12,0):'5090'}
 
 
@@ -29,6 +32,15 @@ def match(graph):
     try:
         kind={k:v['class_type'] for k,v in graph.items()}
         x={k:v['inputs'] for k,v in graph.items()}
+        recovery=kind['8']==RECOVERY
+        if recovery:
+            # Validate against the normal graph without mutating the node or consuming the grant.
+            args=x['8'].copy()
+            handle=args.pop('ticket')
+            if not isinstance(handle,str) or str(UUID(handle))!=handle.lower():
+                return None
+            kind['8']='SamplerCustomAdvanced'
+            x['8']=args
         if not (kind['1']=='UNETLoader' and x['1']==dict(unet_name=NAME,weight_dtype='default')
                 and kind['2']=='ProjectSwiftLoadH3Condition' and kind['3']=='EmptyMiniMaxH3LatentAV'
                 and kind['4']=='RandomNoise' and kind['5']=='BasicGuider'
@@ -50,6 +62,8 @@ def match(graph):
                 and kind['12']=='VAEDecodeAudio' and x['12']==dict(samples=['16',0],vae=['11',0])
                 and kind['20']=='ProjectSwiftSaveH3FFV1' and x['20']['images']==['10',0]
                 and x['20']['audio']==['12',0] and x['20']['fps']==24 and isinstance(x['20']['filename_prefix'],str))
+        if recovery and not stream:
+            return None
         return shape,stream
     except (KeyError,ValueError,TypeError):
         return None
@@ -57,7 +71,8 @@ def match(graph):
 
 def remap(graph,stream):
     result=graph.copy()
-    result['8']={**graph['8'],'class_type':'PSH3FastSampler'}
+    if graph['8']['class_type']!=RECOVERY:
+        result['8']={**graph['8'],'class_type':'PSH3FastSampler'}
     if stream:
         del result['9'],result['10']
         x=graph['20']['inputs']
@@ -221,8 +236,9 @@ class Movie:
         meta=active['shape']
         directory,_,_,folder,_=folder_paths.get_save_image_path(filename_prefix+'_ffv1/clip',folder_paths.get_output_directory())
         progress=comfy.utils.ProgressBar(meta['frame_count']+1)
-        vae=static_video_loader(nodes,VIDEO)
-        row={}
+        recovery=active.get('recovery',False)
+        vae=nodes.VAELoader().load_vae(VIDEO)[0] if recovery else static_video_loader(nodes,VIDEO)
+        row=dict(native_tiles=recovery)
         pipe=FramePipe(meta)
         with ThreadPoolExecutor(max_workers=1) as io:
             pipe.future=io.submit(encode_movie,directory,pipe,audio,fps,rgb_ready=True)
@@ -237,7 +253,10 @@ class Movie:
                 pipe.abort()
                 raise
         progress.update_absolute(meta['frame_count']+1)
-        remember(active,row.get('tile_plans',{}))
+        if recovery:
+            print('H3 recovery streamed frames',pipe.sent,flush=True)
+        else:
+            remember(active,row.get('tile_plans',{}))
         return {'ui':{'videos':[{'filename':name,'subfolder':folder,'type':'output'}]}}
 
     def save(self,samples,audio,filename_prefix,fps):
@@ -266,6 +285,10 @@ def install():
     original=execution.PromptExecutor.execute_async
     if getattr(original,'_swift_h3',False):
         return {}
+    import torch
+    recovery_enabled=(torch.cuda.get_device_capability()==(12,0)
+                      and 'RTX 5090' in torch.cuda.get_device_name()
+                      and os.getenv('PROJECTSWIFT_H3_RECOVERY_FAST','1')!='0')
     mapping={'PSH3FastSampler':Sample,'PSH3FastMovie':Movie}
 
     @classmethod
@@ -290,6 +313,15 @@ def install():
         if not options or any(nodes.NODE_CLASS_MAPPINGS.get(k) is not v for k,v in mapping.items()):
             return await original(self,prompt,*args,**kw)
         meta,stream=options
+        if prompt['8']['class_type']==RECOVERY:
+            if not recovery_enabled:
+                return await original(self,prompt,*args,**kw)
+            token=CURRENT.set(dict(shape=meta,recovery=True,hints={}))
+            try:
+                with fused_ffn(CURRENT):
+                    return await original(self,remap(prompt,stream),*args,**kw)
+            finally:
+                CURRENT.reset(token)
         file,saved=hints(meta)
         token=CURRENT.set(dict(shape=meta,file=file,hints=saved))
         try:

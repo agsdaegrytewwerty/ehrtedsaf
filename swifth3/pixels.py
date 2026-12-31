@@ -1,6 +1,6 @@
 """Compact H3 output using the model's own temporal writer and original tile grid."""
 
-from contextlib import contextmanager
+from contextlib import contextmanager, ExitStack
 from unittest.mock import patch
 
 import torch
@@ -58,12 +58,12 @@ def decode_owned(model, z, stats, pipe=None, saved=None):
     from .tiles import RowTuner, Writer
 
     output = Writer(buffer, pipe) if pipe is not None else buffer
-    tuner = RowTuner(model, stats, saved or {})
-    with (
-        patch.object(model, "_finalize_pixels", pack),
-        patch.object(model, "blend", blend),
-        patch.object(model, "_decode_tile_row", tuner.row),
-    ):
+    with ExitStack() as stack:
+        stack.enter_context(patch.object(model, "_finalize_pixels", pack))
+        if not stats.get("native_tiles"):
+            tuner = RowTuner(model, stats, saved or {})
+            stack.enter_context(patch.object(model, "blend", blend))
+            stack.enter_context(patch.object(model, "_decode_tile_row", tuner.row))
         out = model.decode(z, output_buffer=output)
     if out is not output or not checks or not torch.stack(checks).all():
         raise RuntimeError("Missing, invalid or nonfinite H3 video")

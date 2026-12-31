@@ -1,0 +1,55 @@
+name: H3 recovery on RTX 5090
+on:
+  push:
+    branches: [codex/h3-recovery-5090]
+    paths: [Dockerfile.h3-recovery, 'swifth3/worker.py', 'swifth3/recovery.py', 'swifth3/pixels.py', .github/workflows/build-h3-recovery.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+  packages: write
+jobs:
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      BASE: sha256:7bdadb243a917228a02598f77ff3b914918aa9ee2edd6bab49b87c7ed0359225
+      IMAGE: ghcr.io/${{ github.repository_owner }}/projectswift-comfyui
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check checkpoint routing
+        run: python3 -B tests/test_recovery_graph.py
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        id: publish
+        with:
+          context: .
+          file: Dockerfile.h3-recovery
+          platforms: linux/amd64
+          build-args: BASE=${{ env.IMAGE }}@${{ env.BASE }}
+          outputs: type=registry,oci-mediatypes=true,compression=zstd,compression-level=3,force-compression=false
+          tags: ${{ env.IMAGE }}:h3-recovery-5090-${{ github.sha }}
+          provenance: false
+          sbom: false
+      - name: Check registry manifests
+        env:
+          DIGEST: ${{ steps.publish.outputs.digest }}
+        run: |
+          docker buildx imagetools inspect --raw "$IMAGE@$BASE" > before.json
+          docker buildx imagetools inspect --raw "$IMAGE@$DIGEST" > after.json
+          python3 - <<'PY'
+          import json
+          before = json.load(open("before.json"))["layers"]
+          after = json.load(open("after.json"))["layers"]
+          assert len(after) == len(before) + 1
+          assert [(d["digest"], d["size"]) for d in after[:-1]] == [(d["digest"], d["size"]) for d in before]
+          assert after[-1]["size"] < 65536 and after[-1]["mediaType"].endswith("+zstd")
+          print("Retained every base layer. Added bytes", after[-1]["size"])
+          PY
+          echo "$IMAGE@$DIGEST" >> "$GITHUB_STEP_SUMMARY"
