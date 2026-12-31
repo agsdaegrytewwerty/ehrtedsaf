@@ -2,7 +2,7 @@ name: H3 recovery on RTX 5090
 on:
   push:
     branches: [codex/h3-recovery-5090]
-    paths: [Dockerfile.h3-recovery, 'swifth3/worker.py', 'swifth3/recovery.py', 'swifth3/pixels.py', 'swifth3/dense.py', 'swifth3/h3_attention.cu', 'swifth3/paired.cu', .github/workflows/build-h3-recovery.yml]
+    paths: [Dockerfile.h3-recovery, 'swifth3/worker.py', 'swifth3/recovery.py', 'swifth3/pixels.py', 'swifth3/h3_direct_ffv1.py', 'swifth3/dense.py', 'swifth3/h3_attention.cu', 'swifth3/paired.cu', .github/workflows/build-h3-recovery.yml]
   workflow_dispatch:
 permissions:
   contents: read

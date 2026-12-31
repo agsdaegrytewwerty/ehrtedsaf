@@ -53,7 +53,7 @@ def encode_movie(directory, images, audio, fps, progress=None, *, verified=None,
             "-f", "s16le", "-ar", str(rate), "-ac", str(nch), "-i", str(track),
             "-map", "0:v:0", "-map", "1:a:0", "-fps_mode", "passthrough",
             "-c:v", "ffv1", "-level", "3", "-g", "1", "-coder", "range_tab",
-            "-context", "1", "-slices", "12", "-slicecrc", "1", "-pix_fmt", "bgr0",
+            "-context", "0", "-slices", "256", "-slicecrc", "1", "-pix_fmt", "bgr0",
             "-threads:v", threads, "-color_range", "pc", "-colorspace", "rgb",
             "-c:a", "copy", "-video_track_timescale", str(fps * 512),
             "-movflags", "+faststart", str(movie)]

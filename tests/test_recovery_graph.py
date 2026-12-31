@@ -42,6 +42,17 @@ class GraphTest(unittest.TestCase):
         self.assertNotIn('10',out)
         self.assertEqual(before,self.graph)
 
+    def test_streamed_output_profile(self):
+        # Check the deployed source with no AV or Torch dependencies on the build host.
+        import ast
+        tree = ast.parse((root / "swifth3/h3_direct_ffv1.py").read_text())
+        flags = [item.value for node in ast.walk(tree) if isinstance(node, ast.List)
+                 for item in node.elts if isinstance(item, ast.Constant) and isinstance(item.value, str)]
+        for option, value in {"-slices": "256", "-context": "0", "-slicecrc": "1",
+                              "-level": "3", "-coder": "range_tab", "-g": "1"}.items():
+            self.assertEqual(flags.count(option), 1)
+            self.assertEqual(flags[flags.index(option) + 1], value)
+
     def test_standard_sampler(self):
         node = self.graph['8']
         del node['inputs']['ticket']
