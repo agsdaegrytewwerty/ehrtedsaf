@@ -7,7 +7,7 @@ import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from contextvars import ContextVar
 from uuid import UUID
-from .recovery import fused_ffn
+from .recovery import fused_ffn, fused_norm
 from functools import wraps, lru_cache
 from pathlib import Path
 
@@ -318,7 +318,7 @@ def install():
                 return await original(self,prompt,*args,**kw)
             token=CURRENT.set(dict(shape=meta,recovery=True,hints={}))
             try:
-                with fused_ffn(CURRENT):
+                with fused_ffn(CURRENT), fused_norm(CURRENT):
                     return await original(self,remap(prompt,stream),*args,**kw)
             finally:
                 CURRENT.reset(token)

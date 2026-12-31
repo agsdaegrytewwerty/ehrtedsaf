@@ -1,11 +1,15 @@
 """Check the real graph matcher against a synthetic native FFV1 graph without CUDA."""
 from copy import deepcopy
+from contextvars import ContextVar
 import json
+import os
 from pathlib import Path
 import shutil
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
+from unittest.mock import Mock, patch
 
 root = Path(__file__).resolve().parents[1]
 with tempfile.TemporaryDirectory() as tmp:
@@ -15,7 +19,7 @@ with tempfile.TemporaryDirectory() as tmp:
         shutil.copy(root/'swifth3'/(name+'.py'),pkg)
     shutil.copy(root/'h3compact'/'assets.json',pkg)
     sys.path.insert(0,tmp)
-    from swifth3 import worker
+    from swifth3 import recovery, worker
     sys.path.pop(0)
 
 
@@ -53,6 +57,52 @@ class GraphTest(unittest.TestCase):
             self.assertIsNone(worker.match(graph))
         self.graph['19'] = {'class_type':'ImageScale','inputs':{}}
         self.assertIsNone(worker.match(self.graph))
+
+
+class RecoveryNormTest(unittest.TestCase):
+    def setUp(self):
+        self.current = ContextVar("request", default=None)
+        self.current.set({"recovery": True})
+        self.block = type("Block", (), {"forward": lambda _: "original"})
+        self.model = SimpleNamespace(DiTBlock=self.block, _mod_scale_shift=lambda x, *a: x)
+        self.combined = SimpleNamespace(block=lambda dispatch, block: "fused")
+        self.torch = SimpleNamespace(__version__="2.10.0+cu130")
+        self.enterContext(patch.dict(sys.modules, {
+            "torch": self.torch,
+            "comfy.ldm.minimax.model": self.model,
+            "swifth3.fastpath": SimpleNamespace(Combined=self.combined),
+        }))
+        self.enterContext(patch.dict(os.environ, PROJECTSWIFT_H3_RECOVERY_NORM="1"))
+
+    def test_request_scope_and_interrupt(self):
+        original = self.block.forward
+        with self.assertRaises(InterruptedError), recovery.fused_norm(self.current):
+            self.assertEqual(self.block().forward(), "fused")
+            token = self.current.set({"recovery": True})
+            self.assertEqual(self.block().forward(), "original")
+            self.current.reset(token)
+            raise InterruptedError
+        self.assertIs(self.block.forward, original)
+
+    def test_disable_and_unsupported_runtime(self):
+        for version, enabled, ticket in [("2.10.0+cu130", "0", True),
+                                         ("2.11.0+cu130", "1", True),
+                                         ("2.10.0+cu130", "1", False)]:
+            self.torch.__version__ = version
+            self.current.set({"recovery": ticket})
+            with patch.dict(os.environ, PROJECTSWIFT_H3_RECOVERY_NORM=enabled):
+                with recovery.fused_norm(self.current):
+                    self.assertEqual(self.block().forward(), "original")
+
+    def test_mismatch_disables_only_this_request(self):
+        d = recovery.RecoveryNorm()
+        d.eligible = Mock(return_value=True)
+        d.run = Mock(side_effect=ValueError("parity"))
+        for _ in range(2):
+            self.assertEqual(d.norm(lambda x: x + 1, 3, None, None, []), 4)
+        self.assertEqual(d.run.call_count, 1)
+        self.assertEqual(d.native, 2)
+        self.assertFalse(recovery.RecoveryNorm().disabled)
 
 
 if __name__ == '__main__':
